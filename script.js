@@ -543,9 +543,36 @@ document.querySelectorAll("[data-back]").forEach((btn) => {
 // ===== Setup: name the members (2 or more) =====
 const MEMBER_PLACEHOLDERS = ["e.g. Alex", "e.g. Sam", "e.g. Jordan", "e.g. Taylor"];
 
+// Collect every unique person name across all groups (first-seen casing kept).
+function allKnownPeople() {
+  const seen = new Map(); // lowercase -> display name
+  groups.forEach((g) => {
+    (g.people || []).forEach((name) => {
+      const key = String(name).trim().toLowerCase();
+      if (key && !seen.has(key)) seen.set(key, String(name).trim());
+    });
+  });
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+// Names already typed into the OTHER member rows of the current form.
+function namesUsedInForm(exceptInput) {
+  const used = new Set();
+  memberInputs.querySelectorAll(".member-name").forEach((i) => {
+    if (i !== exceptInput) {
+      const v = i.value.trim().toLowerCase();
+      if (v) used.add(v);
+    }
+  });
+  return used;
+}
+
 function addMemberRow(value = "") {
   const row = document.createElement("div");
   row.className = "member-row";
+
+  const field = document.createElement("div");
+  field.className = "member-field";
 
   const input = document.createElement("input");
   input.type = "text";
@@ -554,6 +581,51 @@ function addMemberRow(value = "") {
   input.value = value;
   input.placeholder =
     MEMBER_PLACEHOLDERS[memberInputs.children.length] || "Name";
+
+  const list = document.createElement("div");
+  list.className = "member-suggestions hidden";
+
+  function closeList() {
+    list.classList.add("hidden");
+    list.innerHTML = "";
+  }
+
+  function openList() {
+    const typed = input.value.trim().toLowerCase();
+    const used = namesUsedInForm(input);
+    const matches = allKnownPeople().filter((name) => {
+      const key = name.toLowerCase();
+      if (used.has(key)) return false;          // already added elsewhere
+      if (key === typed) return false;          // exact match, nothing to pick
+      return typed === "" ? true : key.includes(typed);
+    });
+    list.innerHTML = "";
+    if (matches.length === 0) {
+      closeList();
+      return;
+    }
+    matches.slice(0, 6).forEach((name) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "member-suggestion";
+      item.textContent = name;
+      item.addEventListener("mousedown", (e) => {
+        e.preventDefault(); // keep focus / avoid blur before click
+        input.value = name;
+        closeList();
+        input.focus();
+      });
+      list.appendChild(item);
+    });
+    list.classList.remove("hidden");
+  }
+
+  input.addEventListener("input", openList);
+  input.addEventListener("focus", openList);
+  input.addEventListener("blur", () => setTimeout(closeList, 120));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeList();
+  });
 
   const remove = document.createElement("button");
   remove.type = "button";
@@ -565,7 +637,9 @@ function addMemberRow(value = "") {
     updateRemoveButtons();
   });
 
-  row.appendChild(input);
+  field.appendChild(input);
+  field.appendChild(list);
+  row.appendChild(field);
   row.appendChild(remove);
   memberInputs.appendChild(row);
   updateRemoveButtons();
