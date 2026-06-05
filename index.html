@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Split It — Expense Splitter</title>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <div class="app">
@@ -26,6 +26,15 @@
       </form>
       <div id="group-list" class="group-list">
         <p class="empty">No groups yet — create one to get started.</p>
+      </div>
+    </section>
+
+    <!-- HOME: combined balances across every group -->
+    <section id="overall-card" class="card">
+      <h2>Overall balances</h2>
+      <p class="hint">Everyone across all groups combined — same names are merged (case-insensitive).</p>
+      <div id="overall-balances" class="balances">
+        <p class="empty">No bills yet.</p>
       </div>
     </section>
 
@@ -101,6 +110,6 @@
     </footer>
   </div>
 
-  <script type="module" src="script.js?v=3"></script>
+  <script type="module" src="script.js?v=4"></script>
 </body>
 </html>

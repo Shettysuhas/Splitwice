@@ -44,6 +44,8 @@ const CURRENCY = "₹";
 
 // ===== Element references =====
 const homeScreen = document.getElementById("home-screen");
+const overallCard = document.getElementById("overall-card");
+const overallBalancesEl = document.getElementById("overall-balances");
 const groupListEl = document.getElementById("group-list");
 const createGroupBtn = document.getElementById("create-group-btn");
 const createGroupForm = document.getElementById("create-group-form");
@@ -70,6 +72,7 @@ const resetBtn = document.getElementById("reset-btn");
 // ===== Screen switching =====
 function showScreen(name) {
   homeScreen.classList.toggle("hidden", name !== "home");
+  overallCard.classList.toggle("hidden", name !== "home");
   setupScreen.classList.toggle("hidden", name !== "setup");
   mainScreen.classList.toggle("hidden", name !== "main");
 }
@@ -84,6 +87,7 @@ onSnapshot(query(groupsRef, orderBy("createdAt", "asc")), (snap) => {
     return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
   });
   renderGroupList();
+  renderOverallBalances();
 });
 
 function renderGroupList() {
@@ -253,6 +257,134 @@ async function loadGroupOwes(groupId, members, el) {
   }
 }
 
+// ===== Simplify a net-balance map into the fewest payments =====
+function simplifyNet(members, net) {
+  const EPS = 0.01;
+  const debtors = [];
+  const creditors = [];
+  members.forEach((p) => {
+    const bal = Math.round((net[p] || 0) * 100) / 100;
+    if (bal < -EPS) debtors.push({ name: p, amount: -bal });
+    else if (bal > EPS) creditors.push({ name: p, amount: bal });
+  });
+
+  const payments = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const d = debtors[i];
+    const c = creditors[j];
+    const pay = Math.min(d.amount, c.amount);
+    payments.push({ from: d.name, to: c.name, amount: Math.round(pay * 100) / 100 });
+    d.amount -= pay;
+    c.amount -= pay;
+    if (d.amount <= EPS) i++;
+    if (c.amount <= EPS) j++;
+  }
+  return payments;
+}
+
+// ===== Overall balances across EVERY group (names merged, case-insensitive) =====
+async function renderOverallBalances() {
+  if (!groups.length) {
+    overallBalancesEl.innerHTML = '<p class="empty">No groups yet.</p>';
+    return;
+  }
+
+  const netByKey = {};   // lowercased name -> net amount
+  const displayName = {}; // lowercased name -> first-seen display name
+
+  function add(name, delta) {
+    if (name == null) return;
+    const key = String(name).trim().toLowerCase();
+    if (!key) return;
+    netByKey[key] = (netByKey[key] || 0) + delta;
+    if (!displayName[key]) displayName[key] = String(name).trim();
+  }
+
+  try {
+    const billSnaps = await Promise.all(
+      groups.map((g) => getDocs(collection(db, "groups", g.id, "bills")))
+    );
+    billSnaps.forEach((snap) => {
+      snap.docs.forEach((d) => {
+        const bill = d.data();
+        if (!Array.isArray(bill.splitWith) || bill.splitWith.length === 0) return;
+        const share = bill.amount / bill.splitWith.length;
+        add(bill.paidBy, bill.amount);
+        bill.splitWith.forEach((p) => add(p, -share));
+      });
+    });
+  } catch (err) {
+    overallBalancesEl.innerHTML = '<p class="empty">Could not load balances.</p>';
+    return;
+  }
+
+  const keys = Object.keys(netByKey);
+  if (keys.length === 0) {
+    overallBalancesEl.innerHTML = '<p class="empty">No bills yet.</p>';
+    return;
+  }
+
+  overallBalancesEl.innerHTML = "";
+
+  // Per-person summary (highest credit first).
+  keys.sort((a, b) => (netByKey[b] || 0) - (netByKey[a] || 0));
+  const summary = document.createElement("div");
+  summary.className = "summary-group";
+  keys.forEach((key) => {
+    const bal = Math.round((netByKey[key] || 0) * 100) / 100;
+    const row = document.createElement("div");
+    row.className = "summary-row";
+
+    let statusText;
+    let statusClass;
+    if (bal > 0.005) {
+      statusText = `gets back ${money(bal)}`;
+      statusClass = "pos";
+    } else if (bal < -0.005) {
+      statusText = `owes ${money(-bal)}`;
+      statusClass = "neg";
+    } else {
+      statusText = "settled up";
+      statusClass = "zero";
+    }
+    row.innerHTML =
+      `<span class="summary-name">${escapeHtml(displayName[key])}</span>` +
+      `<span class="summary-status ${statusClass}">${statusText}</span>`;
+    summary.appendChild(row);
+  });
+  overallBalancesEl.appendChild(summary);
+
+  // Simplified "who pays whom" across everyone.
+  const members = keys.map((k) => displayName[k]);
+  const netByDisplay = {};
+  keys.forEach((k) => (netByDisplay[displayName[k]] = netByKey[k]));
+  const payments = simplifyNet(members, netByDisplay);
+
+  if (payments.length === 0) {
+    const done = document.createElement("div");
+    done.className = "all-settled";
+    done.textContent = "Everyone is settled up 🎉";
+    overallBalancesEl.appendChild(done);
+    return;
+  }
+
+  const head = document.createElement("h3");
+  head.className = "settle-head";
+  head.textContent = "Who pays whom";
+  overallBalancesEl.appendChild(head);
+
+  payments.forEach((p) => {
+    const row = document.createElement("div");
+    row.className = "balance-row";
+    row.innerHTML =
+      `<span class="balance-text">${escapeHtml(p.from)} owes ${escapeHtml(p.to)}</span>` +
+      `<span class="amount">${money(p.amount)}</span>`;
+    overallBalancesEl.appendChild(row);
+  });
+}
+
 // ===== Create a new group =====
 createGroupBtn.addEventListener("click", () => {
   createGroupForm.classList.remove("hidden");
@@ -348,6 +480,7 @@ function goHome() {
   showScreen("home");
   // Refresh the home cards so each group's owe-summary reflects latest bills.
   renderGroupList();
+  renderOverallBalances();
 }
 
 document.querySelectorAll("[data-back]").forEach((btn) => {

@@ -595,6 +595,10 @@ select:focus {
   color: var(--primary);
 }
 
+.balance-text {
+  flex: 1;
+}
+
 .balance-actions {
   margin-left: auto;
   display: flex;
