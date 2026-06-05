@@ -1,11 +1,11 @@
 // Simple network-first service worker for the Split It PWA.
 // Bump CACHE_VERSION whenever you want to force-refresh cached assets.
-const CACHE_VERSION = "split-it-v8";
+const CACHE_VERSION = "split-it-v9";
 const PRECACHE = [
   "./",
   "./index.html",
-  "./style.css?v=5",
-  "./script.js?v=8",
+  "./style.css?v=6",
+  "./script.js?v=9",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",

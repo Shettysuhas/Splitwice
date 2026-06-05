@@ -52,7 +52,7 @@ function requireDeletePassword() {
   const entry = prompt("Enter password to delete:");
   if (entry === null) return false; // user cancelled
   if (entry !== DELETE_PASSWORD) {
-    alert("Wrong password. Nothing was deleted.");
+    toast("Wrong password. Nothing was deleted.", "error");
     return false;
   }
   return true;
@@ -86,11 +86,54 @@ const billListEl = document.getElementById("bill-list");
 const resetBtn = document.getElementById("reset-btn");
 
 // ===== Screen switching =====
-function showScreen(name) {
+function applyScreen(name) {
   homeScreen.classList.toggle("hidden", name !== "home");
   overallCard.classList.toggle("hidden", name !== "home");
   setupScreen.classList.toggle("hidden", name !== "setup");
   mainScreen.classList.toggle("hidden", name !== "main");
+  window.scrollTo({ top: 0 });
+}
+
+function showScreen(name) {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Native-feeling crossfade/slide when the browser supports View Transitions
+  // (iOS Safari 18+, Chrome). Falls back to a CSS entrance animation elsewhere.
+  if (!reduceMotion && document.startViewTransition) {
+    document.startViewTransition(() => applyScreen(name));
+    return;
+  }
+
+  applyScreen(name);
+  if (reduceMotion) return;
+
+  const el =
+    name === "home" ? homeScreen : name === "setup" ? setupScreen : mainScreen;
+  if (!el) return;
+  el.classList.remove("screen-enter");
+  void el.offsetWidth; // restart the animation
+  el.classList.add("screen-enter");
+  el.addEventListener(
+    "animationend",
+    () => el.classList.remove("screen-enter"),
+    { once: true }
+  );
+}
+
+// ===== Toast notifications (non-blocking feedback) =====
+const toastRoot = document.getElementById("toast-root");
+function toast(message, type = "success") {
+  if (!toastRoot) return;
+  const el = document.createElement("div");
+  el.className = `toast toast-${type}`;
+  const icon = type === "error" ? "!" : type === "info" ? "i" : "\u2713";
+  el.innerHTML =
+    `<span class="toast-icon">${icon}</span><span>${escapeHtml(message)}</span>`;
+  toastRoot.appendChild(el);
+  setTimeout(() => {
+    el.classList.add("toast-out");
+    el.addEventListener("animationend", () => el.remove(), { once: true });
+  }, 2600);
 }
 
 // ===== Home: live list of all groups =====
@@ -170,7 +213,12 @@ function renderGroupList() {
     fav.setAttribute("aria-label", g.favorite ? "Unfavourite group" : "Favourite group");
     fav.setAttribute("aria-pressed", g.favorite ? "true" : "false");
     fav.textContent = g.favorite ? "★" : "☆";
-    fav.addEventListener("click", () => toggleFavorite(g.id, !g.favorite));
+    fav.addEventListener("click", () => {
+      fav.classList.remove("just-faved");
+      void fav.offsetWidth;
+      fav.classList.add("just-faved");
+      toggleFavorite(g.id, !g.favorite);
+    });
 
     const del = document.createElement("button");
     del.className = "group-delete";
@@ -477,6 +525,7 @@ createGroupForm.addEventListener("submit", async (e) => {
       createdAt: serverTimestamp(),
     });
     createGroupForm.classList.add("hidden");
+    toast("Group created");
     openGroup(ref.id); // jumps into the setup flow for the new group
   } catch (err) {
     alert("Could not create group.\n\n" + err.message);
@@ -766,6 +815,7 @@ billForm.addEventListener("submit", async (e) => {
     });
     billForm.reset();
     renderPeopleInputs(); // re-check all boxes after reset
+    toast("Bill added");
     // List/balances refresh automatically via the onSnapshot listener.
   } catch (err) {
     alert("Could not save the bill.\n\n" + err.message);
