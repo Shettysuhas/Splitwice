@@ -12,6 +12,11 @@ service cloud.firestore {
       }
     }
 
+    // Overall (cross-group) settlements, merged by case-insensitive name.
+    match /settlements/{settlementId} {
+      allow read, write: if true;
+    }
+
     // Legacy rooms layout (kept for backwards compatibility).
     match /rooms/{roomId} {
       allow read, write: if true;

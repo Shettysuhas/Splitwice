@@ -26,6 +26,7 @@ const db = initializeFirestore(fbApp, {
 //   groups/{groupId}              -> { name, people: [...], createdAt }
 //   groups/{groupId}/bills/{id}   -> { description, amount, paidBy, splitWith, createdAt }
 const groupsRef = collection(db, "groups");
+const settlementsRef = collection(db, "settlements");
 
 // These point at the currently-open group (set in openGroup()).
 let roomRef = null;
@@ -35,6 +36,7 @@ let billsRef = null;
 let groups = [];      // [{ id, name, people, ... }]
 let people = [];      // members of the open group
 let bills = [];       // bills of the open group
+let settlements = []; // overall cross-group settlements
 
 let currentGroupId = null;
 let unsubGroup = null; // listener cleanup for the open group
@@ -90,6 +92,11 @@ onSnapshot(query(groupsRef, orderBy("createdAt", "asc")), (snap) => {
   renderOverallBalances();
 });
 
+// Live overall settlements (cross-group); re-render overall when they change.
+onSnapshot(settlementsRef, (snap) => {
+  settlements = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  renderOverallBalances();
+});
 function renderGroupList() {
   if (groups.length === 0) {
     groupListEl.innerHTML =
@@ -320,6 +327,13 @@ async function renderOverallBalances() {
     return;
   }
 
+  // Apply overall settlements: `from` paid `to`, so it cancels their debt.
+  settlements.forEach((s) => {
+    if (!(s.amount > 0)) return;
+    add(s.fromName || s.from, s.amount);
+    add(s.toName || s.to, -s.amount);
+  });
+
   const keys = Object.keys(netByKey);
   if (keys.length === 0) {
     overallBalancesEl.innerHTML = '<p class="empty">No bills yet.</p>';
@@ -339,10 +353,10 @@ async function renderOverallBalances() {
 
     let statusText;
     let statusClass;
-    if (bal > 0.005) {
+    if (bal > 0.01) {
       statusText = `gets back ${money(bal)}`;
       statusClass = "pos";
-    } else if (bal < -0.005) {
+    } else if (bal < -0.01) {
       statusText = `owes ${money(-bal)}`;
       statusClass = "neg";
     } else {
@@ -378,11 +392,50 @@ async function renderOverallBalances() {
   payments.forEach((p) => {
     const row = document.createElement("div");
     row.className = "balance-row";
-    row.innerHTML =
-      `<span class="balance-text">${escapeHtml(p.from)} owes ${escapeHtml(p.to)}</span>` +
-      `<span class="amount">${money(p.amount)}</span>`;
+
+    const label = document.createElement("span");
+    label.className = "balance-text";
+    label.textContent = `${p.from} owes ${p.to}`;
+
+    const right = document.createElement("span");
+    right.className = "balance-actions";
+
+    const amount = document.createElement("span");
+    amount.className = "amount";
+    amount.textContent = money(p.amount);
+
+    const settleBtn = document.createElement("button");
+    settleBtn.className = "settle-btn";
+    settleBtn.type = "button";
+    settleBtn.textContent = "Settle";
+    settleBtn.addEventListener("click", () =>
+      overallSettleDebt(p.from, p.to, p.amount)
+    );
+
+    right.appendChild(amount);
+    right.appendChild(settleBtn);
+    row.appendChild(label);
+    row.appendChild(right);
     overallBalancesEl.appendChild(row);
   });
+}
+
+// ===== Record an overall (cross-group) settlement =====
+async function overallSettleDebt(fromName, toName, amount) {
+  if (!confirm(`Mark ${fromName} \u2192 ${toName} ${money(amount)} as settled?`)) return;
+  try {
+    await addDoc(settlementsRef, {
+      from: String(fromName).trim().toLowerCase(),
+      to: String(toName).trim().toLowerCase(),
+      fromName: String(fromName).trim(),
+      toName: String(toName).trim(),
+      amount,
+      createdAt: serverTimestamp(),
+    });
+    // Overall balances refresh automatically via the settlements listener.
+  } catch (err) {
+    alert("Could not record the settlement.\n\n" + err.message);
+  }
 }
 
 // ===== Create a new group =====
