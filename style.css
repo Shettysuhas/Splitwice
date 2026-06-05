@@ -45,7 +45,11 @@ body {
 
 .app-header h1 {
   margin: 0;
-  font-size: 1.9rem;
+  font-size: 2.1rem;
+  background: linear-gradient(135deg, #6fa8ff, #4f8cff 45%, #38c172);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .subtitle {
@@ -129,6 +133,46 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(79, 140, 255, 0.2);
 }
 
+/* Member inputs (flexible group setup) */
+.member-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.member-row .member-name {
+  flex: 1;
+}
+
+.member-remove {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--muted);
+  border-radius: 10px;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.member-remove:hover:not(:disabled) {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.member-remove:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 /* Checkboxes */
 .split-field {
   background: var(--card-2);
@@ -207,6 +251,172 @@ select:focus {
   border-color: var(--muted);
 }
 
+/* Groups home */
+.create-group-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.create-group-form input {
+  flex: 1 1 100%;
+}
+
+.group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.group-card {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  background: linear-gradient(180deg, var(--card-2), rgba(34, 38, 49, 0.7));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.group-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.group-card-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 14px;
+  cursor: pointer;
+  font: inherit;
+  min-width: 0;
+}
+
+.group-avatar {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1rem;
+  color: #fff;
+  letter-spacing: 0.5px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.group-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.group-card-name {
+  font-weight: 700;
+  font-size: 1.08rem;
+}
+
+.group-card-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-chevron {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 1.6rem;
+  line-height: 1;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.group-card:hover .group-chevron {
+  color: var(--primary);
+  transform: translateX(3px);
+}
+
+.group-delete {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  padding: 0 16px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.group-delete:hover {
+  color: var(--red);
+}
+
+/* Empty state */
+.group-empty {
+  text-align: center;
+  padding: 28px 16px;
+}
+
+.group-empty-icon {
+  font-size: 2.4rem;
+  margin-bottom: 8px;
+}
+
+.group-empty-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.group-empty-sub {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.back-link {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.group-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group-bar .back-link {
+  margin-bottom: 0;
+  align-self: flex-start;
+}
+
+.group-title {
+  margin: 0;
+}
+
 /* Balances */
 .balances {
   display: flex;
@@ -272,9 +482,31 @@ select:focus {
 }
 
 .balance-row .amount {
-  margin-left: auto;
   font-weight: 700;
   color: var(--primary);
+}
+
+.balance-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settle-btn {
+  border: none;
+  cursor: pointer;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--green);
+  transition: opacity 0.15s ease;
+}
+
+.settle-btn:hover {
+  opacity: 0.85;
 }
 
 .all-settled {

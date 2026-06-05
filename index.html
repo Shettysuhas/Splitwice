@@ -10,32 +10,44 @@
   <div class="app">
     <header class="app-header">
       <h1>💸 Split It</h1>
-      <p class="subtitle">Simple expense splitting for 3 people</p>
+      <p class="subtitle">Simple expense splitting</p>
     </header>
 
+    <!-- HOME: list of groups -->
+    <section id="home-screen" class="card">
+      <div class="card-head">
+        <h2>Your groups</h2>
+        <button id="create-group-btn" class="btn btn-primary" type="button">+ New group</button>
+      </div>
+      <form id="create-group-form" class="create-group-form hidden">
+        <input type="text" id="new-group-name" placeholder="Group name (e.g. Goa Trip)" autocomplete="off" />
+        <button type="submit" class="btn btn-primary">Create</button>
+        <button type="button" id="cancel-group-btn" class="btn btn-ghost">Cancel</button>
+      </form>
+      <div id="group-list" class="group-list">
+        <p class="empty">No groups yet — create one to get started.</p>
+      </div>
+    </section>
+
     <!-- STEP 1: Name the 3 people -->
-    <section id="setup-screen" class="card">
+    <section id="setup-screen" class="card hidden">
+      <button class="back-link" data-back type="button">← Back to groups</button>
       <h2>Who's splitting?</h2>
-      <p class="hint">Enter the names of all 3 people to get started.</p>
+      <p class="hint">Add everyone splitting expenses (at least 2 people).</p>
       <form id="setup-form" class="form">
-        <label class="field">
-          <span>Person 1</span>
-          <input type="text" id="name1" placeholder="e.g. Alex" autocomplete="off" required />
-        </label>
-        <label class="field">
-          <span>Person 2</span>
-          <input type="text" id="name2" placeholder="e.g. Sam" autocomplete="off" required />
-        </label>
-        <label class="field">
-          <span>Person 3</span>
-          <input type="text" id="name3" placeholder="e.g. Jordan" autocomplete="off" required />
-        </label>
+        <div id="member-inputs" class="member-inputs"></div>
+        <button type="button" id="add-member-btn" class="btn btn-ghost">+ Add person</button>
         <button type="submit" class="btn btn-primary">Start splitting →</button>
       </form>
     </section>
 
     <!-- STEP 2: Main app -->
     <main id="main-screen" class="hidden">
+      <div class="card group-bar">
+        <button class="back-link" data-back type="button">← Groups</button>
+        <h2 id="group-title" class="group-title"></h2>
+      </div>
+
       <!-- Add a bill -->
       <section class="card">
         <h2>Add a bill</h2>

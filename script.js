@@ -13,26 +13,44 @@ import {
   orderBy,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, ROOM_ID } from "./firebase-config.js";
+import { firebaseConfig } from "./firebase-config.js";
 
 const fbApp = initializeApp(firebaseConfig);
 const db = getFirestore(fbApp);
 
 // Firestore layout:
-//   rooms/{ROOM_ID}              -> { people: [...] }
-//   rooms/{ROOM_ID}/bills/{id}   -> { description, amount, paidBy, splitWith, createdAt }
-const roomRef = doc(db, "rooms", ROOM_ID);
-const billsRef = collection(db, "rooms", ROOM_ID, "bills");
+//   groups/{groupId}              -> { name, people: [...], createdAt }
+//   groups/{groupId}/bills/{id}   -> { description, amount, paidBy, splitWith, createdAt }
+const groupsRef = collection(db, "groups");
+
+// These point at the currently-open group (set in openGroup()).
+let roomRef = null;
+let billsRef = null;
 
 // ===== Live state (mirrors Firestore) =====
-let people = [];      // e.g. ["Alex", "Sam", "Jordan"]
-let bills = [];       // { id, description, amount, paidBy, splitWith: [names] }
+let groups = [];      // [{ id, name, people, ... }]
+let people = [];      // members of the open group
+let bills = [];       // bills of the open group
+
+let currentGroupId = null;
+let unsubGroup = null; // listener cleanup for the open group
+let unsubBills = null;
 
 const CURRENCY = "₹";
 
 // ===== Element references =====
+const homeScreen = document.getElementById("home-screen");
+const groupListEl = document.getElementById("group-list");
+const createGroupBtn = document.getElementById("create-group-btn");
+const createGroupForm = document.getElementById("create-group-form");
+const newGroupNameInput = document.getElementById("new-group-name");
+const cancelGroupBtn = document.getElementById("cancel-group-btn");
+const groupTitleEl = document.getElementById("group-title");
+
 const setupScreen = document.getElementById("setup-screen");
 const setupForm = document.getElementById("setup-form");
+const memberInputs = document.getElementById("member-inputs");
+const addMemberBtn = document.getElementById("add-member-btn");
 const mainScreen = document.getElementById("main-screen");
 
 const billForm = document.getElementById("bill-form");
@@ -45,42 +63,238 @@ const balancesEl = document.getElementById("balances");
 const billListEl = document.getElementById("bill-list");
 const resetBtn = document.getElementById("reset-btn");
 
-// ===== Realtime listeners: keep UI in sync across all devices =====
-onSnapshot(roomRef, (snap) => {
-  const data = snap.data();
-  people = data && Array.isArray(data.people) ? data.people : [];
+// ===== Screen switching =====
+function showScreen(name) {
+  homeScreen.classList.toggle("hidden", name !== "home");
+  setupScreen.classList.toggle("hidden", name !== "setup");
+  mainScreen.classList.toggle("hidden", name !== "main");
+}
 
-  if (people.length === 3) {
-    setupScreen.classList.add("hidden");
-    mainScreen.classList.remove("hidden");
-    renderPeopleInputs();
-    render();
-  } else {
-    setupScreen.classList.remove("hidden");
-    mainScreen.classList.add("hidden");
-  }
+// ===== Home: live list of all groups =====
+onSnapshot(query(groupsRef, orderBy("createdAt", "asc")), (snap) => {
+  groups = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  renderGroupList();
 });
 
-onSnapshot(query(billsRef, orderBy("createdAt", "asc")), (snap) => {
-  bills = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  render();
-});
-
-// ===== Setup: name the 3 people =====
-setupForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const names = [
-    document.getElementById("name1").value.trim(),
-    document.getElementById("name2").value.trim(),
-    document.getElementById("name3").value.trim(),
-  ];
-
-  if (names.some((n) => n === "")) {
-    alert("Please enter all 3 names.");
+function renderGroupList() {
+  if (groups.length === 0) {
+    groupListEl.innerHTML =
+      '<div class="group-empty">' +
+      '<div class="group-empty-icon">👥</div>' +
+      '<p class="group-empty-title">No groups yet</p>' +
+      '<p class="group-empty-sub">Tap “+ New group” to start splitting expenses.</p>' +
+      "</div>";
     return;
   }
-  if (new Set(names.map((n) => n.toLowerCase())).size !== 3) {
-    alert("Please use 3 different names.");
+
+  groupListEl.innerHTML = "";
+  groups.forEach((g) => {
+    const name = g.name || "Untitled group";
+    const members = Array.isArray(g.people) ? g.people : [];
+
+    const card = document.createElement("div");
+    card.className = "group-card";
+
+    const memberText = members.length
+      ? `${members.length} member${members.length === 1 ? "" : "s"} · ${members.join(", ")}`
+      : "No members yet";
+
+    const main = document.createElement("button");
+    main.className = "group-card-main";
+    main.type = "button";
+
+    const avatar = document.createElement("span");
+    avatar.className = "group-avatar";
+    avatar.style.background = gradientFor(name);
+    avatar.textContent = initialsOf(name);
+
+    const text = document.createElement("span");
+    text.className = "group-card-text";
+    text.innerHTML =
+      `<span class="group-card-name">${escapeHtml(name)}</span>` +
+      `<span class="group-card-meta">${escapeHtml(memberText)}</span>`;
+
+    const chevron = document.createElement("span");
+    chevron.className = "group-chevron";
+    chevron.textContent = "›";
+
+    main.appendChild(avatar);
+    main.appendChild(text);
+    main.appendChild(chevron);
+    main.addEventListener("click", () => openGroup(g.id));
+
+    const del = document.createElement("button");
+    del.className = "group-delete";
+    del.type = "button";
+    del.setAttribute("aria-label", "Delete group");
+    del.textContent = "×";
+    del.addEventListener("click", () => deleteGroup(g.id));
+
+    card.appendChild(main);
+    card.appendChild(del);
+    groupListEl.appendChild(card);
+  });
+}
+
+// ===== Create a new group =====
+createGroupBtn.addEventListener("click", () => {
+  createGroupForm.classList.remove("hidden");
+  newGroupNameInput.value = "";
+  newGroupNameInput.focus();
+});
+
+cancelGroupBtn.addEventListener("click", () => {
+  createGroupForm.classList.add("hidden");
+});
+
+createGroupForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const trimmed = newGroupNameInput.value.trim();
+  if (!trimmed) {
+    alert("Please enter a group name.");
+    return;
+  }
+  try {
+    const ref = await addDoc(groupsRef, {
+      name: trimmed,
+      people: [],
+      createdAt: serverTimestamp(),
+    });
+    createGroupForm.classList.add("hidden");
+    openGroup(ref.id); // jumps into the setup flow for the new group
+  } catch (err) {
+    alert("Could not create group.\n\n" + err.message);
+  }
+});
+
+// ===== Delete a group (and all its bills) =====
+async function deleteGroup(groupId) {
+  if (!confirm("Delete this group and all of its bills?")) return;
+  try {
+    const bRef = collection(db, "groups", groupId, "bills");
+    const snap = await getDocs(bRef);
+    await Promise.all(snap.docs.map((d) => deleteDoc(d.ref)));
+    await deleteDoc(doc(db, "groups", groupId));
+  } catch (err) {
+    alert("Could not delete the group.\n\n" + err.message);
+  }
+}
+
+// ===== Open a group: subscribe to its data and show the right screen =====
+function openGroup(groupId) {
+  if (unsubGroup) unsubGroup();
+  if (unsubBills) unsubBills();
+
+  currentGroupId = groupId;
+  roomRef = doc(db, "groups", groupId);
+  billsRef = collection(db, "groups", groupId, "bills");
+
+  unsubGroup = onSnapshot(roomRef, (snap) => {
+    const data = snap.data();
+    if (!data) {
+      goHome(); // group was deleted elsewhere
+      return;
+    }
+    people = Array.isArray(data.people) ? data.people : [];
+    groupTitleEl.textContent = data.name || "Group";
+
+    if (people.length >= 2) {
+      showScreen("main");
+      renderPeopleInputs();
+      render();
+    } else {
+      buildMemberInputs(people);
+      showScreen("setup");
+    }
+  });
+
+  unsubBills = onSnapshot(
+    query(billsRef, orderBy("createdAt", "asc")),
+    (snap) => {
+      bills = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      render();
+    }
+  );
+}
+
+// ===== Back to the groups home screen =====
+function goHome() {
+  if (unsubGroup) unsubGroup();
+  if (unsubBills) unsubBills();
+  unsubGroup = null;
+  unsubBills = null;
+  currentGroupId = null;
+  roomRef = null;
+  billsRef = null;
+  people = [];
+  bills = [];
+  showScreen("home");
+}
+
+document.querySelectorAll("[data-back]").forEach((btn) => {
+  btn.addEventListener("click", goHome);
+});
+
+// ===== Setup: name the members (2 or more) =====
+const MEMBER_PLACEHOLDERS = ["e.g. Alex", "e.g. Sam", "e.g. Jordan", "e.g. Taylor"];
+
+function addMemberRow(value = "") {
+  const row = document.createElement("div");
+  row.className = "member-row";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "member-name";
+  input.autocomplete = "off";
+  input.value = value;
+  input.placeholder =
+    MEMBER_PLACEHOLDERS[memberInputs.children.length] || "Name";
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "member-remove";
+  remove.setAttribute("aria-label", "Remove person");
+  remove.textContent = "\u00d7";
+  remove.addEventListener("click", () => {
+    row.remove();
+    updateRemoveButtons();
+  });
+
+  row.appendChild(input);
+  row.appendChild(remove);
+  memberInputs.appendChild(row);
+  updateRemoveButtons();
+}
+
+// Keep at least 2 rows; disable remove buttons when only 2 remain.
+function updateRemoveButtons() {
+  const removeBtns = memberInputs.querySelectorAll(".member-remove");
+  const disable = removeBtns.length <= 2;
+  removeBtns.forEach((b) => (b.disabled = disable));
+}
+
+function buildMemberInputs(existing = []) {
+  memberInputs.innerHTML = "";
+  const start = existing.length >= 2 ? existing : [...existing, "", ""].slice(0, 2);
+  start.forEach((name) => addMemberRow(name));
+}
+
+addMemberBtn.addEventListener("click", () => addMemberRow());
+
+setupForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!roomRef) return;
+
+  const names = Array.from(memberInputs.querySelectorAll(".member-name"))
+    .map((i) => i.value.trim())
+    .filter((n) => n !== "");
+
+  if (names.length < 2) {
+    alert("Please enter at least 2 names.");
+    return;
+  }
+  if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) {
+    alert("Please use different names for each person.");
     return;
   }
 
@@ -336,11 +550,49 @@ function renderBalances() {
   payments.forEach((p) => {
     const row = document.createElement("div");
     row.className = "balance-row";
-    row.innerHTML =
-      `<span>${escapeHtml(p.from)} owes ${escapeHtml(p.to)}</span>` +
-      `<span class="amount">${money(p.amount)}</span>`;
+
+    const label = document.createElement("span");
+    label.textContent = `${p.from} owes ${p.to}`;
+
+    const right = document.createElement("span");
+    right.className = "balance-actions";
+
+    const amount = document.createElement("span");
+    amount.className = "amount";
+    amount.textContent = money(p.amount);
+
+    const settleBtn = document.createElement("button");
+    settleBtn.className = "settle-btn";
+    settleBtn.type = "button";
+    settleBtn.textContent = "Settle";
+    settleBtn.addEventListener("click", () =>
+      settleDebt(p.from, p.to, p.amount)
+    );
+
+    right.appendChild(amount);
+    right.appendChild(settleBtn);
+    row.appendChild(label);
+    row.appendChild(right);
     balancesEl.appendChild(row);
   });
+}
+
+// ===== Record a settlement (offsets a debt) =====
+async function settleDebt(from, to, amount) {
+  if (!confirm(`Mark ${from} \u2192 ${to} ${money(amount)} as settled?`)) return;
+  try {
+    await addDoc(billsRef, {
+      description: `Settlement: ${from} \u2192 ${to}`,
+      amount,
+      paidBy: from,
+      splitWith: [to],
+      settlement: true,
+      createdAt: serverTimestamp(),
+    });
+    // Balances refresh automatically via the onSnapshot listener.
+  } catch (err) {
+    alert("Could not record the settlement.\n\n" + err.message);
+  }
 }
 
 // ===== Render bill list =====
@@ -357,11 +609,14 @@ function renderBillList() {
 
     const info = document.createElement("div");
     info.className = "bill-info";
+    const meta = bill.settlement
+      ? `${escapeHtml(bill.paidBy)} paid ${escapeHtml(bill.splitWith[0])} · settlement`
+      : `${escapeHtml(bill.paidBy)} paid · split ${bill.splitWith.length}-way (${bill.splitWith
+          .map(escapeHtml)
+          .join(", ")})`;
     info.innerHTML =
       `<span class="bill-desc">${escapeHtml(bill.description)}</span>` +
-      `<span class="bill-meta">${escapeHtml(bill.paidBy)} paid · split ${bill.splitWith.length}-way (${bill.splitWith
-        .map(escapeHtml)
-        .join(", ")})</span>`;
+      `<span class="bill-meta">${meta}</span>`;
 
     const amount = document.createElement("span");
     amount.className = "bill-amount";
@@ -395,4 +650,23 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// ===== Helpers: group avatar look ===== 
+function initialsOf(name) {
+  const words = String(name).trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
+function gradientFor(name) {
+  let hash = 0;
+  const str = String(name);
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const h1 = Math.abs(hash) % 360;
+  const h2 = (h1 + 40) % 360;
+  return `linear-gradient(135deg, hsl(${h1}, 70%, 55%), hsl(${h2}, 75%, 45%))`;
 }
