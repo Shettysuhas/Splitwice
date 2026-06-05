@@ -251,6 +251,33 @@ select:focus {
   border-color: var(--muted);
 }
 
+/* Round "+" add button (top-right of a card head) */
+.btn-add {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+  color: #fff;
+  font-size: 1.6rem;
+  line-height: 1;
+  font-weight: 400;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(79, 140, 255, 0.4);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.btn-add:hover {
+  filter: brightness(1.08);
+}
+
+.btn-add:active {
+  transform: scale(0.92);
+}
+
 /* Groups home */
 .create-group-form {
   display: flex;
@@ -349,15 +376,46 @@ select:focus {
   transform: translateX(3px);
 }
 
+.group-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border-left: 1px solid var(--border);
+}
+
+.group-fav,
 .group-delete {
+  flex: 1;
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 1.4rem;
   line-height: 1;
   padding: 0 16px;
   cursor: pointer;
-  transition: color 0.15s ease;
+  display: grid;
+  place-items: center;
+  transition: color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.group-fav {
+  font-size: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.group-fav:hover {
+  color: #f5c518;
+}
+
+.group-fav.is-fav {
+  color: #f5c518;
+}
+
+.group-fav:active {
+  transform: scale(0.85);
+}
+
+.group-delete {
+  font-size: 1.4rem;
 }
 
 .group-delete:hover {

@@ -77,6 +77,12 @@ function showScreen(name) {
 // ===== Home: live list of all groups =====
 onSnapshot(query(groupsRef, orderBy("createdAt", "asc")), (snap) => {
   groups = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  // Favourited groups float to the top; the rest keep newest-first order.
+  groups.sort((a, b) => {
+    const fav = (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0);
+    if (fav !== 0) return fav;
+    return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+  });
   renderGroupList();
 });
 
@@ -86,7 +92,7 @@ function renderGroupList() {
       '<div class="group-empty">' +
       '<div class="group-empty-icon">👥</div>' +
       '<p class="group-empty-title">No groups yet</p>' +
-      '<p class="group-empty-sub">Tap “+ New group” to start splitting expenses.</p>' +
+      '<p class="group-empty-sub">Tap the “+” button to start splitting expenses.</p>' +
       "</div>";
     return;
   }
@@ -127,17 +133,39 @@ function renderGroupList() {
     main.appendChild(chevron);
     main.addEventListener("click", () => openGroup(g.id));
 
+    const fav = document.createElement("button");
+    fav.className = "group-fav" + (g.favorite ? " is-fav" : "");
+    fav.type = "button";
+    fav.setAttribute("aria-label", g.favorite ? "Unfavourite group" : "Favourite group");
+    fav.setAttribute("aria-pressed", g.favorite ? "true" : "false");
+    fav.textContent = g.favorite ? "★" : "☆";
+    fav.addEventListener("click", () => toggleFavorite(g.id, !g.favorite));
+
     const del = document.createElement("button");
     del.className = "group-delete";
     del.type = "button";
     del.setAttribute("aria-label", "Delete group");
-    del.textContent = "×";
+    del.textContent = "\u00d7";
     del.addEventListener("click", () => deleteGroup(g.id));
 
+    const actions = document.createElement("div");
+    actions.className = "group-actions";
+    actions.appendChild(fav);
+    actions.appendChild(del);
+
     card.appendChild(main);
-    card.appendChild(del);
+    card.appendChild(actions);
     groupListEl.appendChild(card);
   });
+}
+
+// ===== Toggle a group's favourite flag =====
+async function toggleFavorite(groupId, value) {
+  try {
+    await setDoc(doc(db, "groups", groupId), { favorite: value }, { merge: true });
+  } catch (err) {
+    alert("Could not update favourite.\n\n" + err.message);
+  }
 }
 
 // ===== Create a new group =====
