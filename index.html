@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Split It — Expense Splitter</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="app-header">
+      <h1>💸 Split It</h1>
+      <p class="subtitle">Simple expense splitting for 3 people</p>
+    </header>
+
+    <!-- STEP 1: Name the 3 people -->
+    <section id="setup-screen" class="card">
+      <h2>Who's splitting?</h2>
+      <p class="hint">Enter the names of all 3 people to get started.</p>
+      <form id="setup-form" class="form">
+        <label class="field">
+          <span>Person 1</span>
+          <input type="text" id="name1" placeholder="e.g. Alex" autocomplete="off" required />
+        </label>
+        <label class="field">
+          <span>Person 2</span>
+          <input type="text" id="name2" placeholder="e.g. Sam" autocomplete="off" required />
+        </label>
+        <label class="field">
+          <span>Person 3</span>
+          <input type="text" id="name3" placeholder="e.g. Jordan" autocomplete="off" required />
+        </label>
+        <button type="submit" class="btn btn-primary">Start splitting →</button>
+      </form>
+    </section>
+
+    <!-- STEP 2: Main app -->
+    <main id="main-screen" class="hidden">
+      <!-- Add a bill -->
+      <section class="card">
+        <h2>Add a bill</h2>
+        <form id="bill-form" class="form">
+          <label class="field">
+            <span>Description</span>
+            <input type="text" id="description" placeholder="e.g. Dinner" autocomplete="off" required />
+          </label>
+
+          <label class="field">
+            <span>Amount (₹)</span>
+            <input type="number" id="amount" placeholder="0.00" min="0.01" step="0.01" required />
+          </label>
+
+          <label class="field">
+            <span>Paid by</span>
+            <select id="paid-by"></select>
+          </label>
+
+          <fieldset class="field split-field">
+            <legend>Split between</legend>
+            <div id="split-options" class="checkbox-group"></div>
+          </fieldset>
+
+          <button type="submit" class="btn btn-primary">Add bill</button>
+        </form>
+      </section>
+
+      <!-- Balances -->
+      <section class="card">
+        <h2>Balances</h2>
+        <div id="balances" class="balances">
+          <p class="empty">No bills yet — add one above.</p>
+        </div>
+      </section>
+
+      <!-- Bill list -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Bills</h2>
+          <button id="reset-btn" class="btn btn-ghost" type="button">Reset all</button>
+        </div>
+        <ul id="bill-list" class="bill-list">
+          <li class="empty">No bills added yet.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      Synced live with Firebase — open on any device to see the same data.
+    </footer>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Firebase
+.firebase/
+firebase-debug.log
+*.log
+
+# OS
+.DS_Store
+
+# Editor
+.vscode/
