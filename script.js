@@ -1,7 +1,7 @@
 // ===== Firebase (realtime shared storage) =====
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore,
+  initializeFirestore,
   doc,
   collection,
   onSnapshot,
@@ -16,7 +16,11 @@ import {
 import { firebaseConfig } from "./firebase-config.js";
 
 const fbApp = initializeApp(firebaseConfig);
-const db = getFirestore(fbApp);
+// Auto-detect long-polling so realtime sync also works on mobile browsers and
+// networks that block Firestore's default WebChannel streaming transport.
+const db = initializeFirestore(fbApp, {
+  experimentalAutoDetectLongPolling: true,
+});
 
 // Firestore layout:
 //   groups/{groupId}              -> { name, people: [...], createdAt }
