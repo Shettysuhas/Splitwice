@@ -124,6 +124,12 @@ function renderGroupList() {
       `<span class="group-card-name">${escapeHtml(name)}</span>` +
       `<span class="group-card-meta">${escapeHtml(memberText)}</span>`;
 
+    // Compact "who owes who" summary (filled in asynchronously).
+    const owes = document.createElement("span");
+    owes.className = "group-owes";
+    text.appendChild(owes);
+    loadGroupOwes(g.id, members, owes);
+
     const chevron = document.createElement("span");
     chevron.className = "group-chevron";
     chevron.textContent = "›";
@@ -165,6 +171,85 @@ async function toggleFavorite(groupId, value) {
     await setDoc(doc(db, "groups", groupId), { favorite: value }, { merge: true });
   } catch (err) {
     alert("Could not update favourite.\n\n" + err.message);
+  }
+}
+
+// ===== Who-owes-who summary for a group, shown on the home card =====
+// Pure version of the settlement logic so it can run for any group without
+// touching the currently-open group's state.
+function settlementsFor(members, groupBills) {
+  const net = {};
+  members.forEach((p) => (net[p] = 0));
+  groupBills.forEach((bill) => {
+    if (!Array.isArray(bill.splitWith) || bill.splitWith.length === 0) return;
+    const share = bill.amount / bill.splitWith.length;
+    net[bill.paidBy] = (net[bill.paidBy] || 0) + bill.amount;
+    bill.splitWith.forEach((p) => {
+      net[p] = (net[p] || 0) - share;
+    });
+  });
+
+  const EPS = 0.01;
+  const debtors = [];
+  const creditors = [];
+  members.forEach((p) => {
+    const bal = Math.round((net[p] || 0) * 100) / 100;
+    if (bal < -EPS) debtors.push({ name: p, amount: -bal });
+    else if (bal > EPS) creditors.push({ name: p, amount: bal });
+  });
+
+  const payments = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const d = debtors[i];
+    const c = creditors[j];
+    const pay = Math.min(d.amount, c.amount);
+    payments.push({ from: d.name, to: c.name, amount: Math.round(pay * 100) / 100 });
+    d.amount -= pay;
+    c.amount -= pay;
+    if (d.amount <= EPS) i++;
+    if (c.amount <= EPS) j++;
+  }
+  return payments;
+}
+
+async function loadGroupOwes(groupId, members, el) {
+  if (!Array.isArray(members) || members.length < 2) {
+    el.innerHTML = '<span class="owes-none">Add members to start</span>';
+    return;
+  }
+  try {
+    const snap = await getDocs(collection(db, "groups", groupId, "bills"));
+    const groupBills = snap.docs.map((d) => d.data());
+    if (groupBills.length === 0) {
+      el.innerHTML = '<span class="owes-none">No bills yet</span>';
+      return;
+    }
+    const payments = settlementsFor(members, groupBills);
+    if (payments.length === 0) {
+      el.innerHTML = '<span class="owes-settled">✓ All settled up</span>';
+      return;
+    }
+    el.innerHTML = "";
+    payments.slice(0, 3).forEach((p) => {
+      const line = document.createElement("span");
+      line.className = "owes-line";
+      line.innerHTML =
+        `<span class="owes-from">${escapeHtml(p.from)}</span>` +
+        '<span class="owes-arrow">→</span>' +
+        `<span class="owes-to">${escapeHtml(p.to)}</span>` +
+        `<span class="owes-amt">${money(p.amount)}</span>`;
+      el.appendChild(line);
+    });
+    if (payments.length > 3) {
+      const more = document.createElement("span");
+      more.className = "owes-more";
+      more.textContent = `+${payments.length - 3} more`;
+      el.appendChild(more);
+    }
+  } catch (err) {
+    el.innerHTML = "";
   }
 }
 
@@ -261,6 +346,8 @@ function goHome() {
   people = [];
   bills = [];
   showScreen("home");
+  // Refresh the home cards so each group's owe-summary reflects latest bills.
+  renderGroupList();
 }
 
 document.querySelectorAll("[data-back]").forEach((btn) => {

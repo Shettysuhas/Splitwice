@@ -363,6 +363,57 @@ select:focus {
   text-overflow: ellipsis;
 }
 
+/* Who-owes-who summary on each group card */
+.group-owes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 7px;
+}
+
+.owes-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
+.owes-from,
+.owes-to {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.owes-arrow {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.owes-amt {
+  font-weight: 700;
+  color: var(--primary);
+  margin-left: 2px;
+}
+
+.owes-settled {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--green);
+}
+
+.owes-none {
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.owes-more {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
 .group-chevron {
   margin-left: auto;
   color: var(--muted);
