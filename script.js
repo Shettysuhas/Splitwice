@@ -44,6 +44,20 @@ let unsubBills = null;
 
 const CURRENCY = "₹";
 
+// ===== Password gate for delete actions =====
+// Anything destructive (deleting a group, a bill, or resetting bills) must pass
+// through here first. Change DELETE_PASSWORD to set your own secret.
+const DELETE_PASSWORD = "1234";
+function requireDeletePassword() {
+  const entry = prompt("Enter password to delete:");
+  if (entry === null) return false; // user cancelled
+  if (entry !== DELETE_PASSWORD) {
+    alert("Wrong password. Nothing was deleted.");
+    return false;
+  }
+  return true;
+}
+
 // ===== Element references =====
 const homeScreen = document.getElementById("home-screen");
 const overallCard = document.getElementById("overall-card");
@@ -471,6 +485,7 @@ createGroupForm.addEventListener("submit", async (e) => {
 
 // ===== Delete a group (and all its bills) =====
 async function deleteGroup(groupId) {
+  if (!requireDeletePassword()) return;
   if (!confirm("Delete this group and all of its bills?")) return;
   try {
     const bRef = collection(db, "groups", groupId, "bills");
@@ -759,6 +774,7 @@ billForm.addEventListener("submit", async (e) => {
 
 // ===== Delete a bill =====
 async function deleteBill(id) {
+  if (!requireDeletePassword()) return;
   try {
     await deleteDoc(doc(billsRef, id));
   } catch (err) {
@@ -768,6 +784,7 @@ async function deleteBill(id) {
 
 // ===== Reset everything (delete all bills) =====
 resetBtn.addEventListener("click", async () => {
+  if (bills.length && !requireDeletePassword()) return;
   if (bills.length && !confirm("Delete all bills?")) return;
   try {
     const snap = await getDocs(billsRef);
